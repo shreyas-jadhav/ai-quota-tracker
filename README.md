@@ -4,15 +4,16 @@
 
 When you use multiple AI coding agents, it’s easy to lose track of which models are available in which tool. You might hit a quota limit in one agent and miss that an equally strong—or better—model is ready to use in another.
 
-`aiq` brings your options together in one live, ranked view. See the best model you can use right now and exactly which coding agent provides it, compare alternatives across tools, and launch your choice directly. A background poller keeps availability fresh and can alert you when a better option becomes available again. Use the terminal UI, macOS menu bar app, or CLI, all backed by the same local daemon.
+`aiq` brings your options together in one live, ranked view. See the best model you can use right now and exactly which coding agent provides it, compare alternatives across tools, and launch your choice directly. Use the terminal UI, macOS menu bar app, or CLI, all backed by the same local daemon.
 
 Use it to:
 
 - **See your best option now:** models are ranked so the strongest available choice is easy to spot.
-- **Switch tools with context:** see which agents provide each model and compare alternatives when a quota runs out.
+- **See where models are available:** compare the tools that provide each model.
 - **Start right away:** launch the selected model in its provider directly from the interface.
-- **Discover overlooked options:** find other tools and free tiers that offer models you can use.
-- **Know when choices improve:** get desktop alerts when a better model becomes available again.
+- **Discover other free options:** find free models and tools you may not be using yet.
+
+Exploit your free tier from all the tools you use.
 
 ![Build](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square) ![Go](https://img.shields.io/badge/Go-static%20binary-00ADD8?style=flat-square&logo=go) ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Linux-supported-6E56CF?style=flat-square) [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 

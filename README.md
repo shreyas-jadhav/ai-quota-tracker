@@ -4,7 +4,7 @@
 
 When you use multiple AI coding agents, it’s easy to lose track of which models are available in which tool. You might hit a quota limit in one agent and miss that an equally strong—or better—model is ready to use in another.
 
-`aiq` brings your options together in one live, ranked view. See the best model you can use right now and exactly which coding agent provides it, compare alternatives across tools, and launch your choice directly. Use the terminal UI, macOS menu bar app, or CLI, all backed by the same local daemon.
+`aiq` brings your options together in one live, ranked view. See the best model you can use right now and exactly which coding agent provides it, compare alternatives across tools, and launch your choice directly. It continuously polls usage across your tools, so unexpected quota refreshes show up as soon as they’re detected. Use the terminal UI, macOS menu bar app, or CLI, all backed by the same local daemon.
 
 Use it to:
 
@@ -12,6 +12,7 @@ Use it to:
 - **See where models are available:** compare the tools that provide each model.
 - **Start right away:** launch the selected model in its provider directly from the interface.
 - **Discover other free options:** find free models and tools you may not be using yet.
+- **Catch quota refreshes:** continuous polling spots unexpected availability changes across your tools.
 
 ![Build](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square) ![Go](https://img.shields.io/badge/Go-static%20binary-00ADD8?style=flat-square&logo=go) ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Linux-supported-6E56CF?style=flat-square) [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 

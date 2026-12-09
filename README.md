@@ -2,6 +2,8 @@
 
 > **Efficiently exploit your quota from all your tools!**
 
+`aiq` is a new project, and contributions can help make it more useful for everyone. Please contribute bug reports, ideas, documentation, or support for more coding agents to improve the experience for others. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+
 When you use multiple AI coding agents, it’s easy to lose track of which models are available in which tool. You might hit a quota limit in one agent and miss that an equally strong—or better—model is ready to use in another.
 
 `aiq` brings your options together in one live, ranked view. See the best model you can use right now and exactly which coding agent provides it, compare alternatives across tools, and launch your choice directly. It continuously polls usage across your tools, so unexpected quota refreshes show up as soon as they’re detected. Use the terminal UI, macOS menu bar app, or CLI, all backed by the same local daemon.
@@ -115,8 +117,6 @@ aiq daemon install      # keep the 5 minute poller running across reboots
 | Cursor Agent CLI | No | Yes | `curl https://cursor.com/install -fsS \| bash` |
 | Google Antigravity | No | Yes | `curl -fsSL https://antigravity.google/install.sh \| bash` |
 | Claude Code | No | Paid | `curl -fsSL https://claude.ai/install.sh \| bash` |
-
-`aiq` is a new project, and contributions can help make it more useful for everyone. Please contribute bug reports, ideas, documentation, or support for more coding agents to improve the experience for others. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 
 ---
 

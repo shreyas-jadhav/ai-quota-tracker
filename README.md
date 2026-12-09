@@ -2,7 +2,9 @@
 
 # ai-quota-tracker (`aiq`)
 
-**One glance tells you which AI coding agent still has quota, for which top model, and the exact command to launch it.**
+**Find the best AI coding model you can use right now.**
+
+See live quota across your AI coding tools, compare model availability, and launch your next session in one keystroke.
 
 <p>
   <a href="https://github.com/shreyas-jadhav/ai-quota-tracker/actions"><img src="https://img.shields.io/badge/build-passing-brightgreen?style=flat-square" alt="Build"></a>
@@ -15,13 +17,17 @@
   <img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=Shreyas&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff" alt="Buy Me A Coffee" height="42">
 </a>
 
-<br><br>
+<p><strong>Live quota</strong> · <strong>Best available models</strong> · <strong>One key to launch</strong> · <strong>Early reset alerts</strong></p>
+
+Works with Claude Code, Antigravity, Codex CLI, OpenCode, Kilo Code, and more. Available as a terminal UI, macOS menu bar app, and CLI.
+
+<br>
 
 <img src="screenshots/demo.gif" alt="aiq demo" width="560">
 
-</div>
+<p><a href="https://github.com/shreyas-jadhav/ai-quota-tracker/stargazers">⭐ If aiq saves you time, give it a star on GitHub</a></p>
 
----
+</div>
 
 ---
 

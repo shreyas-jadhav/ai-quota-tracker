@@ -116,7 +116,7 @@ aiq daemon install      # keep the 5 minute poller running across reboots
 | Google Antigravity | No | Yes | `curl -fsSL https://antigravity.google/install.sh \| bash` |
 | Claude Code | No | Paid | `curl -fsSL https://claude.ai/install.sh \| bash` |
 
-Adding another tool takes one small Go file. See [CONTRIBUTING.md](CONTRIBUTING.md).
+`aiq` is a new project, and contributions can help make it more useful for everyone. Please contribute bug reports, ideas, documentation, or support for more coding agents to improve the experience for others. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 
 ---
 

@@ -1,30 +1,20 @@
 # ai-quota-tracker (`aiq`)
 
-> **Know which AI coding model is ready before you start.**
+> **Find the best AI coding model available across all your tools.**
 
-When you work across multiple AI coding agents, it’s hard to keep track of which accounts are signed in, which models still have quota, and when a limit will reset. You end up checking tools one by one or starting a session only to discover you can’t use the model you wanted.
+When you use multiple AI coding agents, it’s easy to lose track of which models are available in which tool. You might hit a quota limit in one agent and miss that an equally strong—or better—model is ready to use in another.
 
-`aiq` gives you one live view of your AI coding options. It checks your installed tools, ranks available models, shows quota and login status, and gives you the exact command to start coding with your best option. A shared local daemon keeps the terminal UI, macOS menu bar app, and CLI up to date, and can notify you when an exhausted model becomes available again.
+`aiq` brings your options together in one live, ranked view. See the best model you can use right now and exactly which coding agent provides it, compare alternatives across tools, and launch your choice directly. A background poller keeps availability fresh and can alert you when a better option becomes available again. Use the terminal UI, macOS menu bar app, or CLI, all backed by the same local daemon.
 
 Use it to:
 
-- **Pick your next model quickly:** see which top ranked models are available across your tools.
-- **Avoid dead ends:** check quota and login status before starting a session.
-- **Switch with less friction:** launch a model or run its login command directly from the interface.
-- **Catch quota resets:** get a desktop notification when a model becomes available again.
-- **Find more options:** discover supported tools that can unlock models or free usage you don’t currently have.
+- **See your best option now:** models are ranked so the strongest available choice is easy to spot.
+- **Switch tools with context:** see which agents provide each model and compare alternatives when a quota runs out.
+- **Start right away:** launch the selected model in its provider directly from the interface.
+- **Discover overlooked options:** find other tools and free tiers that offer models you can use.
+- **Know when choices improve:** get desktop alerts when a better model becomes available again.
 
 ![Build](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square) ![Go](https://img.shields.io/badge/Go-static%20binary-00ADD8?style=flat-square&logo=go) ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Linux-supported-6E56CF?style=flat-square) [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-
-Using several AI coding agents makes it easy to lose track of account logins, model limits, and reset times. Checking each tool manually slows you down, and choosing the wrong one can mean hitting a quota wall just as you start a task.
-
-`aiq` brings your options together: it checks supported tools for live availability, ranks models, shows quota and login status, and lets you launch the model you choose. Its background poller can notify you when a model becomes available again. Use the terminal UI, macOS menu bar app, or CLI, all backed by the same local daemon.
-
-- **Choose confidently:** compare ranked models and their availability across tools.
-- **Skip quota surprises:** see current usage and login status before launching.
-- **Get coding faster:** launch a model or run its login command from the interface.
-- **Find another route:** discover tools and free tiers that provide more model options.
-- **Catch resets automatically:** receive desktop alerts when exhausted models return.
 
 Supports Claude Code, Antigravity, Codex CLI, OpenCode, Kilo Code, and more.
 

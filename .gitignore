@@ -1,0 +1,6 @@
+/aiq
+apps/macos-menubar/build/
+*.db
+*.db-shm
+*.db-wal
+.DS_Store

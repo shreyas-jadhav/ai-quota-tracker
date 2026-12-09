@@ -23,20 +23,19 @@
 
 ---
 
-## Why you will want this
-
-If you use several coding agents (Claude Code, Antigravity, Codex CLI, OpenCode, Kilo Code), you already know the dance: one hits its 5 hour or weekly limit, you switch to another, and a day later you have no idea which one came back and for which model.
-
-`aiq` answers that in one glance:
-
-- Which of my installed agents has quota **right now**?
-- For which **top coding model**?
-- What is the **exact command** to start it?
-- Did a pool reset **earlier than advertised**?
-
 ---
 
 ## Features
+
+`aiq` tracks AI coding agent availability and quota across Claude Code, Antigravity, Codex CLI, OpenCode, Kilo Code, and other supported tools. It ranks models by coding benchmarks and shows where each model is available.
+
+- Live quota and login status, gathered directly from each tool
+- Color coded availability and quota bars
+- Ready to run model launch and login commands
+- Suggestions for tools that provide access to more top models
+- Background quota checks and desktop notifications when models become available
+- Terminal UI, macOS menu bar app, and CLI backed by a shared local daemon
+- Custom model ranking and benchmark based defaults
 
 ### Sorted by the best coding models, from current benchmarks
 

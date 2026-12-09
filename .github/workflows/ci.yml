@@ -1,0 +1,46 @@
+name: CI & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+
+      - name: Run Unit Tests (Pure Go, CGO_ENABLED=0)
+        env:
+          CGO_ENABLED: "0"
+        run: go test -v ./...
+
+      - name: Cross-Compile Static Binaries
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          for pair in "darwin arm64" "darwin amd64" "linux amd64" "linux arm64"; do
+            set -- $pair
+            GOOS=$1 GOARCH=$2 go build -trimpath -ldflags="-s -w" -o "dist/aiq" ./cmd/aiq
+            if [ "$1" = "darwin" ]; then
+              tar -czf "dist/aiq_${1}_${2}.tar.gz" -C dist aiq -C .. apps/macos-menubar
+            else
+              tar -czf "dist/aiq_${1}_${2}.tar.gz" -C dist aiq
+            fi
+            rm -f dist/aiq
+          done
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/aiq_*.tar.gz
+          generate_release_notes: true

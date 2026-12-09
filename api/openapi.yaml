@@ -1,0 +1,115 @@
+openapi: 3.1.0
+info:
+  title: ai-quota-tracker (aiq) Daemon API
+  version: 1.0.0
+  description: >
+    UI-agnostic REST + SSE API for tracking live coding agent quotas and model
+    availability across Antigravity, Claude Code, OpenCode, and Codex CLI.
+    Designed to power the aiq TUI, CLI, macOS Menu Bar app, Web UI, and Mobile app.
+servers:
+  - url: http://127.0.0.1:7420
+    description: Local background daemon
+paths:
+  /api/v1/health:
+    get:
+      summary: Check daemon health and poll configuration
+      responses:
+        "200":
+          description: Daemon is healthy
+  /api/v1/snapshot:
+    get:
+      summary: Get current Model-Priority-First and By-Tool quota snapshot
+      responses:
+        "200":
+          description: Latest DashboardSnapshot JSON
+  /api/v1/events:
+    get:
+      summary: Subscribe to live Server-Sent Events (snapshot.updated, alert.quota_restored)
+      responses:
+        "200":
+          description: text/event-stream SSE feed
+  /api/v1/refresh:
+    post:
+      summary: Trigger an immediate live poll of all or one installed coding agent
+      parameters:
+        - in: query
+          name: agent
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated DashboardSnapshot JSON
+  /api/v1/probe:
+    post:
+      summary: Send an on-demand 1-token availability ping for a model (e.g. OpenCode free models)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agent_id, model_id]
+              properties:
+                agent_id:
+                  type: string
+                model_id:
+                  type: string
+      responses:
+        "200":
+          description: Updated DashboardSnapshot JSON with probe result
+  /api/v1/priorities:
+    get:
+      summary: List ordered model priority rules
+      responses:
+        "200":
+          description: Ordered list of PriorityRule objects
+    put:
+      summary: Update or reorder model priorities
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rules:
+                  type: array
+                  items:
+                    type: object
+      responses:
+        "200":
+          description: Updated DashboardSnapshot JSON
+  /api/v1/priorities/set:
+    post:
+      summary: Set exact priority rank (1..N or 0) for a model family
+      responses:
+        "200":
+          description: Updated DashboardSnapshot JSON
+  /api/v1/priorities/reset:
+    post:
+      summary: Reset priorities to current coding benchmark defaults
+      responses:
+        "200":
+          description: Updated DashboardSnapshot JSON
+  /api/v1/tips:
+    get:
+      summary: List personalized install & login tips (including free no-login coding tools)
+      responses:
+        "200":
+          description: Ordered Tip array
+  /api/v1/history:
+    get:
+      summary: Fetch historical quota snapshots for burn-rate charts
+      parameters:
+        - in: query
+          name: agent_id
+          schema:
+            type: string
+        - in: query
+          name: hours
+          schema:
+            type: integer
+            default: 24
+      responses:
+        "200":
+          description: Time-series HistoryPoint array

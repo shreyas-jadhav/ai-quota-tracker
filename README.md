@@ -17,7 +17,7 @@
 
 <br><br>
 
-<img src="screenshots/demo.gif" alt="aiq demo" width="720">
+<img src="screenshots/demo.gif" alt="aiq demo" width="560">
 
 </div>
 

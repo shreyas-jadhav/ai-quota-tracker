@@ -2,9 +2,19 @@
 
 # ai-quota-tracker (`aiq`)
 
-**Find the best AI coding model you can use right now.**
+**Stop guessing which AI coding tool is ready.**
 
-See live quota across your AI coding tools, compare model availability, and launch your next session in one keystroke.
+When you work across multiple AI coding agents, it’s hard to keep track of which accounts are signed in, which models still have quota, and when a limit will reset. You end up checking tools one by one or starting a session only to discover you can’t use the model you wanted.
+
+`aiq` gives you one live view of your AI coding options. It checks your installed tools, ranks available models, shows quota and login status, and gives you the exact command to start coding with your best option. A shared local daemon keeps the terminal UI, macOS menu bar app, and CLI up to date, and can notify you when an exhausted model becomes available again.
+
+Use it to:
+
+- **Pick your next model quickly:** see which top ranked models are available across your tools.
+- **Avoid dead ends:** check quota and login status before starting a session.
+- **Switch with less friction:** launch a model or run its login command directly from the interface.
+- **Catch quota resets:** get a desktop notification when a model becomes available again.
+- **Find more options:** discover supported tools that can unlock models or free usage you don’t currently have.
 
 <p>
   <a href="https://github.com/shreyas-jadhav/ai-quota-tracker/actions"><img src="https://img.shields.io/badge/build-passing-brightgreen?style=flat-square" alt="Build"></a>
@@ -17,7 +27,7 @@ See live quota across your AI coding tools, compare model availability, and laun
   <img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=Shreyas&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff" alt="Buy Me A Coffee" height="42">
 </a>
 
-<p><strong>Live quota</strong> · <strong>Best available models</strong> · <strong>One key to launch</strong> · <strong>Early reset alerts</strong></p>
+<p><strong>Live quota</strong> · <strong>Ranked model choices</strong> · <strong>Quick launch</strong> · <strong>Reset alerts</strong></p>
 
 Works with Claude Code, Antigravity, Codex CLI, OpenCode, Kilo Code, and more. Available as a terminal UI, macOS menu bar app, and CLI.
 

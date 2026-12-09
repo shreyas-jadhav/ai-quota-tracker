@@ -14,7 +14,7 @@ Use it to:
 - **Discover other free options:** find free models and tools you may not be using yet.
 - **Catch quota refreshes:** continuous polling spots unexpected availability changes across your tools.
 
-![Build](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square) ![Go](https://img.shields.io/badge/Go-static%20binary-00ADD8?style=flat-square&logo=go) ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Linux-supported-6E56CF?style=flat-square) [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+![Build](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square) ![Go](https://img.shields.io/badge/Go-static%20binary-00ADD8?style=flat-square&logo=go) ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Linux-supported-6E56CF?style=flat-square) [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE) [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/Shreyas)
 
 Supports Claude Code, Antigravity, Codex CLI, OpenCode, Kilo Code, and more.
 
@@ -119,10 +119,6 @@ Adding another tool takes one small Go file. See [CONTRIBUTING.md](CONTRIBUTING.
 ## Support
 
 If `aiq` is useful, [⭐ star the project on GitHub](https://github.com/shreyas-jadhav/ai-quota-tracker/stargazers) to help others discover it.
-
-<a href="https://www.buymeacoffee.com/Shreyas" target="_blank">
-  <img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=Shreyas&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff" alt="Buy Me A Coffee" height="50">
-</a>
 
 ## License
 

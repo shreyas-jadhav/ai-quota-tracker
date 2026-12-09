@@ -1,6 +1,6 @@
 # ai-quota-tracker (`aiq`)
 
-> **Find the best AI coding model available across all your tools.**
+> **Efficiently exploit your quota from all your tools!**
 
 When you use multiple AI coding agents, it’s easy to lose track of which models are available in which tool. You might hit a quota limit in one agent and miss that an equally strong—or better—model is ready to use in another.
 
@@ -12,8 +12,6 @@ Use it to:
 - **See where models are available:** compare the tools that provide each model.
 - **Start right away:** launch the selected model in its provider directly from the interface.
 - **Discover other free options:** find free models and tools you may not be using yet.
-
-Exploit your free tier from all the tools you use.
 
 ![Build](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square) ![Go](https://img.shields.io/badge/Go-static%20binary-00ADD8?style=flat-square&logo=go) ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Linux-supported-6E56CF?style=flat-square) [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 

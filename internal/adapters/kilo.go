@@ -41,33 +41,50 @@ func (k *KiloAdapter) FetchLive(_ context.Context) core.AgentSnapshot {
 		return snap
 	}
 
+	buildKiloModel := func(id, name string) core.ModelQuota {
+		note := "Built-in Auto-Free gateway (no login required)"
+		var probedAt *time.Time
+		st := core.StatusAvailable
+		if cached, ok := GetCachedPing(k.ID(), id); ok {
+			t := cached.TestedAt
+			probedAt = &t
+			note = cached.Note
+			st = cached.Status
+		}
+		return core.ModelQuota{
+			AgentID:       k.ID(),
+			AgentName:     k.Name(),
+			Binary:        k.Binary(),
+			ModelID:       id,
+			DisplayName:   name,
+			Status:        st,
+			Source:        "cli_cmd",
+			LastProbedAt:  probedAt,
+			ProbeNote:     note,
+			LaunchCommand: []string{"kilo"},
+		}
+	}
+
 	snap.Models = []core.ModelQuota{
-		{
-			AgentID:       k.ID(),
-			AgentName:     k.Name(),
-			Binary:        k.Binary(),
-			ModelID:       "auto-free-deepseek",
-			DisplayName:   "DeepSeek (Kilo Auto-Free)",
-			Status:        core.StatusAvailable,
-			Source:        "cli_cmd",
-			ProbeNote:     "Built-in Auto-Free gateway (no login required)",
-			LaunchCommand: []string{"kilo"},
-		},
-		{
-			AgentID:       k.ID(),
-			AgentName:     k.Name(),
-			Binary:        k.Binary(),
-			ModelID:       "auto-free-qwen-coder",
-			DisplayName:   "Qwen Coder / GLM (Kilo Auto-Free)",
-			Status:        core.StatusAvailable,
-			Source:        "cli_cmd",
-			ProbeNote:     "Built-in Auto-Free gateway (no login required)",
-			LaunchCommand: []string{"kilo"},
-		},
+		buildKiloModel("auto-free-deepseek", "DeepSeek (Kilo Auto-Free)"),
+		buildKiloModel("auto-free-qwen-coder", "Qwen Coder / GLM (Kilo Auto-Free)"),
 	}
 	return snap
 }
 
-func (k *KiloAdapter) ProbeModel(_ context.Context, _ string) (core.Status, string, error) {
-	return core.StatusAvailable, "Kilo Auto-Free gateway active", nil
+func (k *KiloAdapter) ProbeModel(ctx context.Context, modelID string) (core.Status, string, error) {
+	bin := FindBinary("kilo")
+	if bin == "" {
+		bin = FindBinary("kilocode")
+	}
+	if modelID == "" {
+		modelID = "auto-free-deepseek"
+	}
+	res, err := runShortCLIPing(ctx, k.ID(), modelID, bin, 6*time.Hour, func(_ string) []string {
+		return []string{"run", "Reply only: OK"}
+	})
+	if err != nil {
+		return core.StatusExhausted, err.Error(), err
+	}
+	return res.Status, res.Note, nil
 }

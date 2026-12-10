@@ -498,3 +498,38 @@ func normalizeRanks(rules []core.PriorityRule) {
 		}
 	}
 }
+
+// GetSetting returns a stored setting value ("" if unset).
+func (s *Store) GetSetting(key string) string {
+	var v string
+	_ = s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
+	return v
+}
+
+// SetSetting stores a setting value.
+func (s *Store) SetSetting(key, value string) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)`, key, value)
+	return err
+}
+
+// SaveLastSnapshot persists the latest dashboard so quota-restored alerts survive daemon restarts.
+func (s *Store) SaveLastSnapshot(snap core.DashboardSnapshot) error {
+	b, err := json.Marshal(snap)
+	if err != nil {
+		return err
+	}
+	return s.SetSetting("last_snapshot", string(b))
+}
+
+// LoadLastSnapshot returns the snapshot persisted by the previous daemon run, if any.
+func (s *Store) LoadLastSnapshot() *core.DashboardSnapshot {
+	raw := s.GetSetting("last_snapshot")
+	if raw == "" {
+		return nil
+	}
+	var snap core.DashboardSnapshot
+	if json.Unmarshal([]byte(raw), &snap) != nil {
+		return nil
+	}
+	return &snap
+}

@@ -3,7 +3,7 @@ package adapters
 import (
 	"bufio"
 	"context"
-	"fmt"
+	"encoding/json"
 	"math"
 	"os/exec"
 	"regexp"
@@ -85,14 +85,31 @@ func (a *AntigravityAdapter) FetchLive(ctx context.Context) core.AgentSnapshot {
 		return snap
 	}
 
-	// Step 2: Query live pool percentages via documented `/usage` command in hidden tall PTY.
-	pCtx, pCancel := context.WithTimeout(ctx, 14*time.Second)
-	defer pCancel()
-	ptyOut, _ := RunPTYSlashCommand(pCtx, bin, nil, "for shortcuts", "/usage", "Limit Remaining", 2400*time.Millisecond)
-	account, pools := parseAntigravityUsageOutput(ptyOut, now)
+	// Step 2: Query live pool quotas via the documented `agy usage --json` command,
+	// falling back to the interactive `/usage` slash command in a hidden PTY for older agy builds.
+	account := ""
+	source := "cli_usage"
+	uCtx, uCancel := context.WithTimeout(ctx, 12*time.Second)
+	defer uCancel()
+	var pools []agyPoolQuota
+	if uOut, uErr := exec.CommandContext(uCtx, bin, "usage", "--json").Output(); uErr == nil {
+		pools = parseAntigravityUsageJSON(uOut, now)
+	}
+	if len(pools) == 0 {
+		pCtx, pCancel := context.WithTimeout(ctx, 14*time.Second)
+		defer pCancel()
+		ptyOut, _ := RunPTYSlashCommand(pCtx, bin, nil, "for shortcuts", "/usage", "Limit Remaining", 2400*time.Millisecond)
+		account, pools = parseAntigravityUsageOutput(ptyOut, now)
+		source = "pty_cli"
+	}
+	for i := range pools {
+		pools[i].windows = core.SortWindows(pools[i].windows)
+	}
 
-	snap.Account = account
-	snap.Source = "pty_cli"
+	if account != "" {
+		snap.Account = account
+	}
+	snap.Source = source
 
 	anyAvail := false
 	for _, rm := range models {
@@ -112,6 +129,14 @@ func (a *AntigravityAdapter) FetchLive(ctx context.Context) core.AgentSnapshot {
 			anyAvail = true
 		}
 
+		var probedAt *time.Time
+		var probeNote string
+		if cached, ok := GetCachedPing(a.ID(), rm.id); ok {
+			t := cached.TestedAt
+			probedAt = &t
+			probeNote = cached.Note
+		}
+
 		snap.Models = append(snap.Models, core.ModelQuota{
 			AgentID:       a.ID(),
 			AgentName:     a.Name(),
@@ -122,13 +147,22 @@ func (a *AntigravityAdapter) FetchLive(ctx context.Context) core.AgentSnapshot {
 			RemainingPct:  remPct,
 			Windows:       windows,
 			Source:        snap.Source,
+			LastProbedAt:  probedAt,
+			ProbeNote:     probeNote,
 			LaunchCommand: []string{"agy", "--model", rm.id},
 			LoginCommand:  []string{"agy"},
 		})
 	}
 
 	if len(pools) > 0 {
-		snap.Windows = pools[0].windows
+		// Agent-level summary shows the pool with the most quota usable right now.
+		best := 0
+		for i := range pools {
+			if pools[i].minPct != nil && (pools[best].minPct == nil || *pools[i].minPct > *pools[best].minPct) {
+				best = i
+			}
+		}
+		snap.Windows = pools[best].windows
 	}
 	if anyAvail {
 		snap.Status = core.StatusAvailable
@@ -138,8 +172,25 @@ func (a *AntigravityAdapter) FetchLive(ctx context.Context) core.AgentSnapshot {
 	return snap
 }
 
-func (a *AntigravityAdapter) ProbeModel(_ context.Context, modelID string) (core.Status, string, error) {
-	return core.StatusAvailable, fmt.Sprintf("%s uses live pool quota via agy /usage", modelID), nil
+func (a *AntigravityAdapter) ProbeModel(ctx context.Context, modelID string) (core.Status, string, error) {
+	bin := FindBinary("agy")
+	res, err := runShortCLIPing(ctx, a.ID(), modelID, bin, defaultPingCacheTTL, func(_ string) []string {
+		args := []string{
+			"--print",
+			"--print-timeout", "15s",
+			"--effort", "low",
+			"--disable-slash-commands",
+		}
+		if modelID != "" {
+			args = append(args, "--model", modelID)
+		}
+		args = append(args, "Reply only: OK")
+		return args
+	})
+	if err != nil {
+		return core.StatusExhausted, err.Error(), err
+	}
+	return res.Status, res.Note, nil
 }
 
 var pctLineRe = regexp.MustCompile(`(\d+(?:\.\d+)?)%`)
@@ -217,7 +268,7 @@ func parseAntigravityUsageOutput(text string, now time.Time) (string, []agyPoolQ
 			continue
 		}
 		if strings.Contains(l, "Five Hour Limit Remaining") {
-			pendingWindowLabel = "5h Rolling"
+			pendingWindowLabel = "5-hour"
 			continue
 		}
 		if strings.Contains(l, "Weekly Limit Remaining") {
@@ -249,11 +300,87 @@ func parseAntigravityUsageOutput(text string, now time.Time) (string, []agyPoolQ
 	return account, pools
 }
 
+type agyUsageJSON struct {
+	Command struct {
+		Data struct {
+			Groups []struct {
+				Name        string `json:"name"`
+				Description string `json:"description"`
+				Buckets     []struct {
+					ID                string   `json:"id"`
+					Name              string   `json:"name"`
+					Window            string   `json:"window"`
+					RemainingFraction *float64 `json:"remaining_fraction"`
+					ResetTime         string   `json:"reset_time"`
+				} `json:"buckets"`
+			} `json:"groups"`
+		} `json:"data"`
+	} `json:"command"`
+}
+
+// parseAntigravityUsageJSON parses `agy usage --json` into per-group quota pools.
+func parseAntigravityUsageJSON(raw []byte, now time.Time) []agyPoolQuota {
+	// agy may print status lines before the JSON object.
+	if i := strings.IndexByte(string(raw), '{'); i > 0 {
+		raw = raw[i:]
+	}
+	var payload agyUsageJSON
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil
+	}
+	var pools []agyPoolQuota
+	for _, g := range payload.Command.Data.Groups {
+		pool := agyPoolQuota{
+			groupTitle:   strings.ToUpper(g.Name),
+			memberModels: strings.ToLower(strings.TrimPrefix(g.Description, "Models within this group:")),
+		}
+		for _, b := range g.Buckets {
+			if b.RemainingFraction == nil {
+				continue
+			}
+			pct := math.Round(math.Max(0, math.Min(1, *b.RemainingFraction))*10000) / 100
+			w := core.QuotaWindow{RemainingPct: &pct}
+			switch strings.ToLower(b.Window) {
+			case "5h":
+				w.Label, w.WindowSec = "5-hour", core.WindowSec5h
+			case "weekly":
+				w.Label, w.WindowSec = "Weekly", core.WindowSecWeekly
+			case "daily":
+				w.Label, w.WindowSec = "Daily", core.WindowSecDaily
+			default:
+				w.Label = strings.TrimSuffix(b.Name, " Remaining")
+			}
+			if t, err := time.Parse(time.RFC3339, b.ResetTime); err == nil {
+				w.ResetsAt = &t
+				w.ResetsInText = FormatDurationShort(t, now)
+			}
+			pool.windows = append(pool.windows, w)
+		}
+		if len(pool.windows) == 0 {
+			continue
+		}
+		pool.windows = core.SortWindows(pool.windows)
+		pool.minPct = core.UsableNowPct(pool.windows)
+		pools = append(pools, pool)
+	}
+	return pools
+}
+
 func matchAntigravityPool(modelID, displayName string, pools []agyPoolQuota) *agyPoolQuota {
 	if len(pools) == 0 {
 		return nil
 	}
 	hay := strings.ToLower(modelID + " " + displayName)
+	// Prefer the explicit "Models within this group" membership list.
+	base := strings.ToLower(displayName)
+	if i := strings.Index(base, " ("); i > 0 {
+		base = base[:i]
+	}
+	for i := range pools {
+		if base != "" && pools[i].memberModels != "" && strings.Contains(pools[i].memberModels, base) {
+			return &pools[i]
+		}
+	}
 	isClaudeOrGPT := strings.Contains(hay, "claude") || strings.Contains(hay, "opus") || strings.Contains(hay, "sonnet") || strings.Contains(hay, "gpt")
 	for i := range pools {
 		title := pools[i].groupTitle

@@ -251,6 +251,9 @@ func (o *OpenCodeAdapter) fetchFromCLI(ctx context.Context, bin string, now time
 
 // ProbeModel sends a minimal 1-token completion request to verify live availability and rate-limit headers.
 func (o *OpenCodeAdapter) ProbeModel(ctx context.Context, modelID string) (core.Status, string, error) {
+	if !core.HasPingConsent() {
+		return core.StatusExhausted, "Ping test consent required", fmt.Errorf("ping test consent has not been granted")
+	}
 	shortID := strings.TrimPrefix(modelID, "opencode/")
 	o.mu.RLock()
 	recAPI := o.apiMap["opencode/"+shortID]

@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+@preconcurrency import UserNotifications
 
 enum AvailabilityStatus: String, Codable {
     case available = "AVAILABLE"
@@ -10,11 +11,13 @@ enum AvailabilityStatus: String, Codable {
 
 struct QuotaWindow: Codable, Hashable {
     let label: String
+    let windowSec: Int64?
     let remainingPct: Double?
     let resetsInText: String?
 
     enum CodingKeys: String, CodingKey {
         case label
+        case windowSec = "window_sec"
         case remainingPct = "remaining_pct"
         case resetsInText = "resets_in_text"
     }
@@ -203,6 +206,7 @@ struct DashboardSnapshot: Codable {
     let priorityModels: [PriorityModelGroup]
     let agents: [AgentSnapshot]
     let tips: [Tip]
+    let recentAlerts: [AlertEvent]
 
     enum CodingKeys: String, CodingKey {
         case generatedAt = "generated_at"
@@ -212,6 +216,7 @@ struct DashboardSnapshot: Codable {
         case priorityModels = "priority_models"
         case agents
         case tips
+        case recentAlerts = "recent_alerts"
     }
 
     init(from decoder: Decoder) throws {
@@ -223,7 +228,15 @@ struct DashboardSnapshot: Codable {
         priorityModels = (try? c.decode([PriorityModelGroup].self, forKey: .priorityModels)) ?? []
         agents = (try? c.decode([AgentSnapshot].self, forKey: .agents)) ?? []
         tips = (try? c.decode([Tip].self, forKey: .tips)) ?? []
+        recentAlerts = (try? c.decode([AlertEvent].self, forKey: .recentAlerts)) ?? []
     }
+}
+
+struct AlertEvent: Codable, Identifiable {
+    let id: String
+    let title: String
+    let message: String
+    let timestamp: String?
 }
 
 @MainActor
@@ -232,27 +245,84 @@ final class QuotaStore: ObservableObject {
     @Published var isBusy: Bool = false
     @Published var toastMessage: String?
     @Published var daemonConnected: Bool = false
+    @Published var hasPingConsent = false
+    @Published var latestAlert: AlertEvent?
 
     let baseURL: String
     private var sseTask: Task<Void, Never>?
+    private var notifiedAlertIDs = Set<String>()
+    private var lastDaemonStartAttempt: Date = .distantPast
 
     init() {
         self.baseURL = ProcessInfo.processInfo.environment["AIQ_DAEMON_URL"] ?? "http://127.0.0.1:7420"
-        start()
+        hasPingConsent = readPingConsent()
+        if hasPingConsent { start() }
     }
 
+    private func consentURL() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/aiq/consent.json")
+    }
+
+    private func readPingConsent() -> Bool {
+        guard let data = try? Data(contentsOf: consentURL()),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return object["ping_test_agreed"] as? Bool == true
+    }
+
+    func agreeAndStart() {
+        let url = consentURL()
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let record: [String: Any] = ["ping_test_agreed": true, "agreed_at": ISO8601DateFormatter().string(from: Date())]
+            try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted]).write(to: url, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            hasPingConsent = true
+            start()
+        } catch {
+            showToast("Could not save consent")
+        }
+    }
+
+    func declineAndQuit() { NSApplication.shared.terminate(nil) }
+
     var menuBarLabel: String {
+        guard hasPingConsent else { return "AI Quota · Setup" }
         guard daemonConnected, let snap = snapshot else {
-            return "AI Quota"
+            return "AI Quota · Connecting"
         }
         guard let rec = snap.recommended else {
             return "Exhausted"
         }
         let shortModel = compactModelLabel(rec.familyName ?? rec.displayName)
-        if let pct = rec.remainingPct {
+        if let pct = usableNowPct(rec) {
             return "\(shortModel) · \(Int(pct.rounded()))%"
         }
         return "\(shortModel) · Ready"
+    }
+
+    func sortedWindows(_ windows: [QuotaWindow]) -> [QuotaWindow] {
+        windows.sorted { a, b in
+            let aSec = a.windowSec ?? inferredWindowSeconds(a.label)
+            let bSec = b.windowSec ?? inferredWindowSeconds(b.label)
+            if aSec != bSec { return aSec < bSec }
+            return a.label.localizedCaseInsensitiveCompare(b.label) == .orderedAscending
+        }
+    }
+
+    func usableNowPct(_ model: ModelQuota) -> Double? {
+        if model.status != .available { return 0 }
+        let windows = sortedWindows(model.windows)
+        if windows.contains(where: { ($0.remainingPct ?? 100) <= 0 }) { return 0 }
+        return windows.first?.remainingPct ?? model.remainingPct
+    }
+
+    private func inferredWindowSeconds(_ label: String) -> Int64 {
+        let value = label.lowercased()
+        if value.contains("5h") || value.contains("5-hour") || value.contains("rolling") { return 18_000 }
+        if value.contains("daily") || value.contains("24h") { return 86_400 }
+        if value.contains("weekly") { return 604_800 }
+        if value.contains("month") || value.contains("30-day") { return 2_592_000 }
+        return Int64.max
     }
 
     var prioritizedGroups: [PriorityModelGroup] {
@@ -297,6 +367,7 @@ final class QuotaStore: ObservableObject {
     }
 
     func start() {
+        guard hasPingConsent else { return }
         Task {
             await ensureDaemonAndLoad()
         }
@@ -304,6 +375,8 @@ final class QuotaStore: ObservableObject {
         sseTask = Task.detached { [baseURL] in
             while !Task.isCancelled {
                 await self.consumeSSE(baseURL: baseURL)
+                await MainActor.run { self.daemonConnected = false }
+                await self.ensureDaemonAndLoad()
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
@@ -359,13 +432,44 @@ final class QuotaStore: ObservableObject {
                             await MainActor.run {
                                 self.snapshot = snap
                                 self.daemonConnected = true
+                                self.handleAlerts(snap.recentAlerts)
                             }
                         }
+                    } else if currentEvent == "alert.quota_restored", let data = raw.data(using: .utf8),
+                              let alert = try? JSONDecoder().decode(AlertEvent.self, from: data) {
+                        await MainActor.run { self.deliverAlert(alert) }
                     }
                 }
             }
         } catch {
             await MainActor.run { self.daemonConnected = false }
+        }
+    }
+
+    private func handleAlerts(_ alerts: [AlertEvent]) {
+        for alert in alerts { deliverAlert(alert) }
+    }
+
+    private func deliverAlert(_ alert: AlertEvent) {
+        if let raw = alert.timestamp {
+            let formatter = ISO8601DateFormatter()
+            let date = formatter.date(from: raw) ?? {
+                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                return formatter.date(from: raw)
+            }()
+            if let date, Date().timeIntervalSince(date) > 15 * 60 { return }
+        }
+        guard !alert.id.isEmpty, notifiedAlertIDs.insert(alert.id).inserted else { return }
+        latestAlert = alert
+        let alertID = alert.id
+        let title = alert.title
+        let message = alert.message
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = message
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: alertID, content: content, trigger: nil))
         }
     }
 
@@ -531,10 +635,19 @@ final class QuotaStore: ObservableObject {
     }
 
     private func tryAutoStartDaemon() {
+        guard hasPingConsent else { return }
+        guard Date().timeIntervalSince(lastDaemonStartAttempt) > 20 else { return }
+        lastDaemonStartAttempt = Date()
         guard let path = resolveAIQBinary() else { return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = ["daemon", "run"]
+        var env = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let nvmBins = (try? FileManager.default.contentsOfDirectory(atPath: "\(home)/.nvm/versions/node")) ?? []
+        let extras = ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.opencode/bin", "\(home)/.bun/bin", "\(home)/.cargo/bin"] + nvmBins.map { "\(home)/.nvm/versions/node/\($0)/bin" }
+        env["PATH"] = (extras + [env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"]).joined(separator: ":")
+        p.environment = env
         try? p.run()
     }
 }

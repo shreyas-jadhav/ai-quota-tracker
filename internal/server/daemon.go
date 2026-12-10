@@ -58,12 +58,19 @@ func NewDaemon(cfg Config, st *store.Store, adps []adapters.Adapter) *Daemon {
 	if cfg.ListenAddr == "" {
 		cfg.ListenAddr = "127.0.0.1:7420"
 	}
-	return &Daemon{
+	d := &Daemon{
 		cfg:         cfg,
 		store:       st,
 		adapters:    adps,
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
+	if st != nil {
+		if prev := st.LoadLastSnapshot(); prev != nil {
+			d.currentSnap = prev
+			d.rawAgents = append([]core.AgentSnapshot(nil), prev.Agents...)
+		}
+	}
+	return d
 }
 
 // Run starts the initial background poll, recurring 5-minute poller, and HTTP/SSE server.
@@ -121,6 +128,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 
 // Refresh polls all adapters (or a single agentID) live, updates SQLite, fires early-reset alerts, and broadcasts SSE.
 func (d *Daemon) Refresh(ctx context.Context, targetAgentID string) (core.DashboardSnapshot, error) {
+	if !core.HasPingConsent() {
+		return core.DashboardSnapshot{}, fmt.Errorf("ping test consent has not been granted; refusing to run")
+	}
 	d.pollMu.Lock()
 	defer d.pollMu.Unlock()
 
@@ -186,6 +196,7 @@ func (d *Daemon) rebuildAndPersist(agents []core.AgentSnapshot, prevSnap *core.D
 			snap.RecentAlerts, _ = d.store.GetRecentAlerts(10)
 		}
 		_ = d.store.RecordSnapshot(snap)
+		_ = d.store.SaveLastSnapshot(snap)
 	}
 
 	d.mu.Lock()
@@ -295,6 +306,10 @@ func (d *Daemon) handleRefresh(w http.ResponseWriter, r *http.Request) {
 func (d *Daemon) handleProbe(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !core.HasPingConsent() {
+		http.Error(w, "ping test consent required", http.StatusForbidden)
 		return
 	}
 	var req struct {

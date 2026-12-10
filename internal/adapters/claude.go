@@ -117,13 +117,14 @@ func (c *ClaudeAdapter) populateFromHTTP(ctx context.Context, token string, snap
 		return err
 	}
 
-	toWin := func(label string, b *claudeUsageBucket) *core.QuotaWindow {
+	toWin := func(label string, sec int64, b *claudeUsageBucket) *core.QuotaWindow {
 		if b == nil || b.Utilization == nil {
 			return nil
 		}
 		rem := math.Max(0, 100.0-*b.Utilization)
 		w := &core.QuotaWindow{
 			Label:        label,
+			WindowSec:    sec,
 			RemainingPct: &rem,
 		}
 		if b.ResetsAt != "" {
@@ -135,10 +136,10 @@ func (c *ClaudeAdapter) populateFromHTTP(ctx context.Context, token string, snap
 		return w
 	}
 
-	w5h := toWin("5h Rolling", payload.FiveHour)
-	w7d := toWin("Weekly (All)", payload.SevenDay)
-	w7dOpus := toWin("Weekly (Opus)", payload.SevenDayOpus)
-	w7dSonnet := toWin("Weekly (Sonnet)", payload.SevenDaySonnet)
+	w5h := toWin("5-hour", core.WindowSec5h, payload.FiveHour)
+	w7d := toWin("Weekly", core.WindowSecWeekly, payload.SevenDay)
+	w7dOpus := toWin("Weekly Opus", core.WindowSecWeekly, payload.SevenDayOpus)
+	w7dSonnet := toWin("Weekly Sonnet", core.WindowSecWeekly, payload.SevenDaySonnet)
 
 	var baseWindows []core.QuotaWindow
 	if w5h != nil {
@@ -173,6 +174,13 @@ func (c *ClaudeAdapter) populateFromHTTP(ctx context.Context, token string, snap
 				st = core.StatusExhausted
 			}
 		}
+		var probedAt *time.Time
+		var probeNote string
+		if cached, ok := GetCachedPing(c.ID(), id); ok {
+			t := cached.TestedAt
+			probedAt = &t
+			probeNote = cached.Note
+		}
 		return core.ModelQuota{
 			AgentID:       c.ID(),
 			AgentName:     c.Name(),
@@ -183,6 +191,8 @@ func (c *ClaudeAdapter) populateFromHTTP(ctx context.Context, token string, snap
 			RemainingPct:  pctPtr,
 			Windows:       wins,
 			Source:        "http_api",
+			LastProbedAt:  probedAt,
+			ProbeNote:     probeNote,
 			LaunchCommand: []string{"claude", "--model", id},
 			LoginCommand:  []string{"claude", "auth", "login"},
 		}
@@ -200,8 +210,20 @@ func (c *ClaudeAdapter) populateFromHTTP(ctx context.Context, token string, snap
 	return nil
 }
 
-func (c *ClaudeAdapter) ProbeModel(_ context.Context, modelID string) (core.Status, string, error) {
-	return core.StatusAvailable, fmt.Sprintf("%s uses live OAuth quota via Claude Code", modelID), nil
+func (c *ClaudeAdapter) ProbeModel(ctx context.Context, modelID string) (core.Status, string, error) {
+	bin := FindBinary("claude")
+	res, err := runShortCLIPing(ctx, c.ID(), modelID, bin, defaultPingCacheTTL, func(_ string) []string {
+		args := []string{"--bare", "-p"}
+		if modelID != "" {
+			args = append(args, "--model", modelID)
+		}
+		args = append(args, "Reply only: OK")
+		return args
+	})
+	if err != nil {
+		return core.StatusExhausted, err.Error(), err
+	}
+	return res.Status, res.Note, nil
 }
 
 var claudeUsedRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)%\s*used`)
@@ -233,7 +255,7 @@ func parseClaudePTYUsage(text string, snap *core.AgentSnapshot, now time.Time) b
 	if *remPct <= 0.01 {
 		st = core.StatusExhausted
 	}
-	wins := []core.QuotaWindow{{Label: "5h Session", RemainingPct: remPct}}
+	wins := []core.QuotaWindow{{Label: "5-hour", WindowSec: core.WindowSec5h, RemainingPct: remPct}}
 	snap.Source = "pty_cli"
 	snap.Status = st
 	snap.Windows = wins

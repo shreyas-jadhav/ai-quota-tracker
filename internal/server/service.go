@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/shreyas-jadhav/ai-quota-tracker/internal/core"
 	"github.com/shreyas-jadhav/ai-quota-tracker/internal/store"
 )
 
@@ -29,6 +30,9 @@ func IsDaemonHealthy(baseURL string) bool {
 
 // EnsureDaemonRunning auto-starts `aiq daemon run` in the background if it isn't already running.
 func EnsureDaemonRunning(baseURL string) error {
+	if !core.HasPingConsent() {
+		return fmt.Errorf("ping test consent has not been granted")
+	}
 	if IsDaemonHealthy(baseURL) {
 		return nil
 	}

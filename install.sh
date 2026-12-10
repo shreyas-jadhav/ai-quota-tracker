@@ -5,6 +5,51 @@ REPO="${AIQ_REPO:-shreyas-jadhav/ai-quota-tracker}"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 SHARE_DIR="${SHARE_DIR:-$HOME/.local/share/aiq}"
 
+ask_ping_consent() {
+  local env_choice="${AIQ_PING_CONSENT:-}"
+  case "$(printf '%s' "$env_choice" | tr '[:upper:]' '[:lower:]')" in
+    1|y|yes|true)
+      return 0
+      ;;
+    0|n|no|false)
+      echo "Ping test consent declined (AIQ_PING_CONSENT=${env_choice}). Nothing was installed or executed."
+      exit 1
+      ;;
+  esac
+
+  echo "ai-quota-tracker (aiq) — Ping Test Consent"
+  echo "──────────────────────────────────────────"
+  echo "To verify that coding models actually exist on your account and are"
+  echo "usable right now, aiq runs a very short ping test (a 1-word 'OK' probe)."
+  echo "If you do not agree, nothing will be installed or executed."
+  echo ""
+
+  local reply=""
+  if [ -t 0 ]; then
+    printf "Do you agree to allow very short ping tests? [y/N]: "
+    IFS= read -r reply || reply=""
+  elif ( : </dev/tty ) 2>/dev/null; then
+    printf "Do you agree to allow very short ping tests? [y/N]: " >/dev/tty
+    IFS= read -r reply </dev/tty || reply=""
+  else
+    echo "Non-interactive shell without AIQ_PING_CONSENT=yes. Nothing was installed or executed." >&2
+    exit 1
+  fi
+
+  case "$(printf '%s' "$reply" | tr '[:upper:]' '[:lower:]')" in
+    y|yes)
+      return 0
+      ;;
+    *)
+      echo "Ping test consent not granted. Nothing was installed or executed."
+      exit 1
+      ;;
+  esac
+}
+
+# Gate before touching disk, network, or processes.
+ask_ping_consent
+
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH="$(uname -m)"
 case "$ARCH" in
@@ -17,6 +62,7 @@ mkdir -p "$INSTALL_DIR"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+echo ""
 echo "Installing ai-quota-tracker (aiq) for ${OS}/${ARCH}..."
 
 RELEASE_URL="https://github.com/${REPO}/releases/latest/download/aiq_${OS}_${ARCH}.tar.gz"
@@ -46,8 +92,13 @@ else
   )
 fi
 
+"$INSTALL_DIR/aiq" consent grant >/dev/null
+
 echo ""
 echo "Installed aiq -> ${INSTALL_DIR}/aiq"
+echo "Running initial short ping test..."
+"$INSTALL_DIR/aiq" ping || true
+
 case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;
   *) echo "Note: Add ${INSTALL_DIR} to your PATH: export PATH=\"${INSTALL_DIR}:\$PATH\"" ;;
@@ -56,6 +107,7 @@ echo ""
 echo "Get started:"
 echo "  aiq                  # Open interactive TUI"
 echo "  aiq status           # Quick quota summary"
+echo "  aiq ping             # Run short model ping test anytime"
 if [ "$OS" = "darwin" ]; then
   echo "  aiq menubar          # Launch floating macOS Menu Bar app"
 fi

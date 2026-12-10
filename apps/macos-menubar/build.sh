@@ -25,6 +25,7 @@ xcrun swiftc \
   -parse-as-library \
   -framework SwiftUI \
   -framework AppKit \
+  -framework UserNotifications \
   "$SCRIPT_DIR/Sources/ModelsAndClient.swift" \
   "$SCRIPT_DIR/Sources/MenuBarApp.swift" \
   -o "$MACOS_DIR/AIQMenuBar"

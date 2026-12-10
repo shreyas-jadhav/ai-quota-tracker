@@ -181,6 +181,14 @@ func BuildDashboardSnapshot(
 
 	for ai := range agents {
 		ag := &agents[ai]
+		// Always present the current (shortest) window first, then weekly/monthly.
+		ag.Windows = SortWindows(ag.Windows)
+		for mi := range ag.Models {
+			ag.Models[mi].Windows = SortWindows(ag.Models[mi].Windows)
+			if len(ag.Models[mi].Windows) > 0 {
+				ag.Models[mi].RemainingPct = UsableNowPct(ag.Models[mi].Windows)
+			}
+		}
 		if ag.Installed && ag.Status == StatusNotLoggedIn {
 			loginReq = append(loginReq, *ag)
 		}
@@ -391,7 +399,7 @@ func placeholderModelsForLoggedOutAgent(ag AgentSnapshot) []ModelQuota {
 		}
 	case "codex":
 		seeds = []seed{
-			{"gpt-5-codex", "GPT-5 / GPT-6 Codex"},
+			{"codex-default", "Codex (default model)"},
 		}
 	case "opencode":
 		seeds = []seed{

@@ -7,8 +7,14 @@ struct AIQMenuBarApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            LiquidGlassPopoverView(store: store)
-                .frame(width: 620, height: 720)
+            Group {
+                if store.hasPingConsent {
+                    LiquidGlassPopoverView(store: store)
+                } else {
+                    PingConsentView(store: store)
+                }
+            }
+            .frame(width: 620, height: 720)
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: store.menuBarIcon)
@@ -17,6 +23,30 @@ struct AIQMenuBarApp: App {
             }
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+struct PingConsentView: View {
+    @ObservedObject var store: QuotaStore
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "waveform.path")
+                .font(.system(size: 38, weight: .medium))
+                .foregroundStyle(.tint)
+            Text("Allow a short model ping?")
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+            Text("aiq can send a tiny ‘OK’ request to verify that a model exists and is usable. Without your agreement, aiq will not start checks or the background service.")
+                .font(.system(size: 15))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button("Agree & Start") { store.agreeAndStart() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            Button("Decline & Quit") { store.declineAndQuit() }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+        }
+        .padding(36)
     }
 }
 
@@ -59,6 +89,20 @@ struct LiquidGlassPopoverView: View {
             // Content Layer scrolls beneath the floating Liquid Glass chrome bars
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
+                    if let alert = store.latestAlert {
+                        HStack(spacing: 10) {
+                            Image(systemName: "bell.badge.fill").foregroundStyle(.orange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(alert.title).font(.system(size: 14, weight: .bold))
+                                Text(alert.message).font(.system(size: 12)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button { store.latestAlert = nil } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.plain)
+                        }
+                        .padding(12)
+                        .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                    }
                     if section == .models {
                         heroSpotlightCard
                     }
@@ -171,14 +215,15 @@ struct LiquidGlassPopoverView: View {
     @ViewBuilder
     private var heroSpotlightCard: some View {
         if let snap = store.snapshot, let rec = snap.recommended {
+            VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 16) {
-                CircularQuotaRing(percentage: rec.remainingPct, status: rec.status)
-                    .frame(width: 58, height: 58)
+                CircularQuotaRing(percentage: store.usableNowPct(rec), status: rec.status)
+                    .frame(width: 68, height: 68)
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text("BEST AVAILABLE NOW")
-                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    Text("BEST AVAILABLE NOW")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
                             .tracking(0.6)
                             .foregroundStyle(.secondary)
                         if let rank = snap.recommendedPriority, rank > 0 {
@@ -189,7 +234,7 @@ struct LiquidGlassPopoverView: View {
                     }
 
                     Text(rec.familyName ?? rec.displayName)
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
                         .lineLimit(1)
 
                     Text(heroSubtitle(for: rec))
@@ -229,6 +274,10 @@ struct LiquidGlassPopoverView: View {
                     }
                 }
             }
+            if !rec.windows.isEmpty {
+                QuotaWindowStack(windows: store.sortedWindows(rec.windows))
+            }
+            }
             .padding(18)
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -267,7 +316,7 @@ struct LiquidGlassPopoverView: View {
 
     private func heroSubtitle(for rec: ModelQuota) -> String {
         if let pct = rec.remainingPct {
-            return "Ready in \(rec.agentName) · \(Int(pct.rounded()))% quota remaining"
+            return "via \(rec.agentName) · \(Int((store.usableNowPct(rec) ?? pct).rounded()))% usable now"
         }
         return "Ready in \(rec.agentName)"
     }
@@ -384,7 +433,7 @@ struct LiquidGlassPopoverView: View {
                         }
 
                         if !ag.windows.isEmpty {
-                            DualWindowGrid(windows: ag.windows)
+                            QuotaWindowStack(windows: store.sortedWindows(ag.windows))
                         }
 
                         HStack {
@@ -555,7 +604,7 @@ struct ConcentricModelCard: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(group.displayName)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 17.5, weight: .bold, design: .rounded))
                     if let bench = group.benchmarkNote, !bench.isEmpty {
                         Text(bench)
                             .font(.system(size: 12))
@@ -599,9 +648,9 @@ struct ConcentricModelCard: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .center) {
                             Text(prov.agentName)
-                                .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
                             Text("· \(prov.displayName)")
-                                .font(.system(size: 12.5))
+                                .font(.system(size: 13.5))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
 
@@ -615,13 +664,11 @@ struct ConcentricModelCard: View {
                                 .tint(.orange)
                                 .controlSize(.small)
                             } else {
-                                if prov.agentID == "opencode" {
-                                    Button("Test") {
-                                        store.probeModel(agentID: prov.agentID, modelID: prov.modelID)
-                                    }
-                                    .buttonStyle(.glass)
-                                    .controlSize(.small)
+                                Button("Ping") {
+                                    store.probeModel(agentID: prov.agentID, modelID: prov.modelID)
                                 }
+                                .buttonStyle(.glass)
+                                .controlSize(.small)
                                 if !prov.launchCommand.isEmpty {
                                     Button("Open") {
                                         store.runInTerminal(prov.launchCommand.joined(separator: " "))
@@ -634,7 +681,7 @@ struct ConcentricModelCard: View {
                         }
 
                         if !prov.windows.isEmpty {
-                            DualWindowGrid(windows: prov.windows)
+                            QuotaWindowStack(windows: store.sortedWindows(prov.windows))
                         } else if let note = prov.probeNote, !note.isEmpty {
                             Text(note)
                                 .font(.system(size: 12))
@@ -661,44 +708,53 @@ struct ConcentricModelCard: View {
     }
 }
 
-// MARK: - Side-by-Side 2-Column Fuel Capsules (Zero Vertical Clutter)
+// MARK: - Full-width quota window rows
 
-struct DualWindowGrid: View {
+struct QuotaWindowStack: View {
     let windows: [QuotaWindow]
 
     var body: some View {
-        let cols = windows.count > 1
-            ? [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-            : [GridItem(.flexible())]
-
-        LazyVGrid(columns: cols, spacing: 8) {
+        VStack(spacing: 10) {
             ForEach(windows, id: \.self) { win in
                 if let pct = win.remainingPct {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            Text(win.label)
-                                .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(Int(pct.rounded()))%" + (win.resetsInText != nil ? " · \(win.resetsInText!)" : ""))
-                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.primary.opacity(0.85))
-                        }
-
+                    HStack(spacing: 10) {
+                        Text(windowTitle(win))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .frame(width: 104, alignment: .leading)
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.primary.opacity(0.08))
-                                Capsule()
-                                    .fill(gaugeTint(for: pct))
+                                Capsule().fill(Color.primary.opacity(0.09))
+                                Capsule().fill(gaugeTint(for: pct))
                                     .frame(width: max(4, geo.size.width * CGFloat(min(100, max(0, pct)) / 100.0)))
                             }
                         }
-                        .frame(height: 6)
+                        .frame(height: 12)
+                        HStack(spacing: 4) {
+                            Text("\(Int(pct.rounded()))%")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                            if let reset = win.resetsInText, !reset.isEmpty {
+                                Text("· \(reset)")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(width: 118, alignment: .trailing)
                     }
                 }
             }
         }
+    }
+
+    private func windowTitle(_ win: QuotaWindow) -> String {
+        let label = win.label.lowercased()
+        let seconds = win.windowSec ?? (label.contains("5h") || label.contains("rolling") ? 18_000 : 0)
+        if seconds > 0 && seconds <= 21_600 { return "Current · 5h" }
+        if label.contains("daily") || seconds == 86_400 { return "Current · 24h" }
+        if label.contains("weekly") || seconds == 604_800 { return "Weekly" }
+        if label.contains("month") || seconds >= 2_000_000 { return "Current · 30d" }
+        return win.label
     }
 
     private func gaugeTint(for pct: Double) -> Color {

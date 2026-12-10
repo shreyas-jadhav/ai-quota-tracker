@@ -48,26 +48,59 @@ func DetectInstalledCatalogBinaries() map[string]bool {
 	return found
 }
 
+// UserBinDirs returns common user-level CLI directories (including NVM Node bins)
+// so background launchd/systemd daemons and GUI apps find tools and `#!/usr/bin/env node` interpreters reliably.
+func UserBinDirs() []string {
+	home, _ := os.UserHomeDir()
+	dirs := []string{
+		"/opt/homebrew/bin",
+		"/usr/local/bin",
+		filepath.Join(home, ".local", "bin"),
+		filepath.Join(home, ".opencode", "bin"),
+		filepath.Join(home, ".claude", "local"),
+		filepath.Join(home, ".bun", "bin"),
+		filepath.Join(home, ".cargo", "bin"),
+	}
+	if matches, err := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin")); err == nil {
+		dirs = append(dirs, matches...)
+	}
+	return dirs
+}
+
+// EnsureRichPATH prepends missing user CLI directories to PATH for child subprocesses.
+func EnsureRichPATH() {
+	cur := os.Getenv("PATH")
+	existing := make(map[string]bool)
+	for _, p := range filepath.SplitList(cur) {
+		existing[p] = true
+	}
+	var add []string
+	for _, d := range UserBinDirs() {
+		if existing[d] {
+			continue
+		}
+		if info, err := os.Stat(d); err == nil && info.IsDir() {
+			add = append(add, d)
+			existing[d] = true
+		}
+	}
+	if len(add) > 0 {
+		newPath := strings.Join(add, string(os.PathListSeparator))
+		if cur != "" {
+			newPath += string(os.PathListSeparator) + cur
+		}
+		_ = os.Setenv("PATH", newPath)
+	}
+}
+
 // FindBinary locates an executable in PATH as well as common user-level CLI install directories
 // so background launchd/systemd daemons find tools reliably.
 func FindBinary(name string) string {
 	if p, err := exec.LookPath(name); err == nil && p != "" {
 		return p
 	}
-	home, _ := os.UserHomeDir()
-	candidates := []string{
-		filepath.Join(home, ".local", "bin", name),
-		filepath.Join(home, ".opencode", "bin", name),
-		filepath.Join(home, ".claude", "local", name),
-		filepath.Join(home, ".bun", "bin", name),
-		filepath.Join(home, ".cargo", "bin", name),
-		filepath.Join("/opt/homebrew/bin", name),
-		filepath.Join("/usr/local/bin", name),
-	}
-	if matches, err := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin", name)); err == nil {
-		candidates = append(candidates, matches...)
-	}
-	for _, c := range candidates {
+	for _, dir := range UserBinDirs() {
+		c := filepath.Join(dir, name)
 		if info, err := os.Stat(c); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
 			return c
 		}

@@ -24,25 +24,37 @@ import (
 )
 
 func main() {
+	adapters.EnsureRichPATH()
+
 	if len(os.Args) < 2 {
+		ensurePingConsentOrExit()
 		runTUI()
 		return
 	}
 
 	switch os.Args[1] {
 	case "tui":
+		ensurePingConsentOrExit()
 		runTUI()
 	case "status", "st":
+		ensurePingConsentOrExit()
 		runStatus(os.Args[2:])
 	case "tips":
+		ensurePingConsentOrExit()
 		runTips()
 	case "priority", "prio":
+		ensurePingConsentOrExit()
 		runPriorityCmd(os.Args[2:])
-	case "probe":
-		runProbe(os.Args[2:])
+	case "ping", "probe":
+		ensurePingConsentOrExit()
+		runPing(os.Args[2:])
+	case "consent":
+		runConsentCmd(os.Args[2:])
 	case "login":
+		ensurePingConsentOrExit()
 		runLogin(os.Args[2:])
 	case "pair":
+		ensurePingConsentOrExit()
 		runPair(os.Args[2:])
 	case "menubar":
 		runMenuBarCmd(os.Args[2:])
@@ -57,22 +69,39 @@ func main() {
 	}
 }
 
+func ensurePingConsentOrExit() {
+	if core.HasPingConsent() {
+		return
+	}
+	if !core.PromptPingConsent(os.Stdin, os.Stderr) {
+		fmt.Fprintln(os.Stderr, "Ping test consent declined. Exiting without running anything.")
+		os.Exit(1)
+	}
+	if err := core.SavePingConsent(true); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to save consent: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Fprintln(os.Stderr, "Consent saved.")
+}
+
 func printUsage() {
 	fmt.Println(`aiq - Live Coding Agent Quota & Model Availability Tracker
 
 USAGE:
   aiq                         Open interactive Model-Priority-First TUI
   aiq status [flags]          Print current model & tool availability + top tips
+  aiq ping [agent] [model]    Run a very short 1-word live ping test to verify models
   aiq tips                    List free no-login & free-tier coding tools + install commands
   aiq priority <list|set|reset>
                               View, edit, or reset priorities to coding benchmark defaults
-  aiq probe <agent> <model>   Send a 1-token live availability probe
   aiq login <agent>           Authenticate an installed coding tool and refresh quota
   aiq pair [--port 7420]      Display QR code & token to pair Web / Mobile / macOS UIs
   aiq menubar [start|stop|build]
                               Launch or manage the native floating macOS Menu Bar app
   aiq daemon <run|install|status>
                               Manage the 5-minute background polling daemon
+  aiq consent <status|grant|revoke>
+                              View or update ping-test consent
 
 STATUS FLAGS:
   --by-tool                   Group output by coding tool instead of model priority
@@ -352,31 +381,117 @@ func runPriorityCmd(args []string) {
 	}
 }
 
-func runProbe(args []string) {
-	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: aiq probe <agent_id> <model_id>")
-		os.Exit(1)
+func runConsentCmd(args []string) {
+	sub := "status"
+	if len(args) > 0 {
+		sub = strings.ToLower(args[0])
 	}
-	api := mustConnectClient()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	snap, err := api.ProbeModel(ctx, args[0], args[1])
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "probe failed: %v\n", err)
-		os.Exit(1)
-	}
-	for _, ag := range snap.Agents {
-		if ag.AgentID != args[0] {
-			continue
+	switch sub {
+	case "status":
+		if core.HasPingConsent() {
+			fmt.Println("Ping test consent: GRANTED")
+		} else {
+			fmt.Println("Ping test consent: NOT GRANTED (aiq will not run checks)")
+			os.Exit(1)
 		}
-		for _, m := range ag.Models {
-			if m.ModelID == args[1] || strings.TrimPrefix(m.ModelID, "opencode/") == args[1] {
-				fmt.Printf("%s (%s): %s - %s\n", m.DisplayName, m.ModelID, m.Status, m.ProbeNote)
-				return
+	case "grant", "agree", "yes":
+		if err := core.SavePingConsent(true); err != nil {
+			fmt.Fprintf(os.Stderr, "error saving consent: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("Ping test consent granted.")
+	case "revoke", "decline", "no":
+		if err := core.SavePingConsent(false); err != nil {
+			fmt.Fprintf(os.Stderr, "error revoking consent: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("Ping test consent revoked.")
+	default:
+		fmt.Fprintf(os.Stderr, "unknown consent subcommand %q (expected status, grant, or revoke)\n", sub)
+		os.Exit(1)
+	}
+}
+
+func runPing(args []string) {
+	api := mustConnectClient()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	// Specific agent + model
+	if len(args) >= 2 {
+		snap, err := api.ProbeModel(ctx, args[0], args[1])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ping failed: %v\n", err)
+			os.Exit(1)
+		}
+		for _, ag := range snap.Agents {
+			if ag.AgentID != args[0] {
+				continue
+			}
+			for _, m := range ag.Models {
+				if m.ModelID == args[1] || strings.TrimPrefix(m.ModelID, "opencode/") == args[1] {
+					fmt.Printf("%s · %s (%s): %s — %s\n", ag.AgentName, m.DisplayName, m.ModelID, m.Status, m.ProbeNote)
+					return
+				}
 			}
 		}
+		fmt.Printf("%s · %s: ping complete.\n", args[0], args[1])
+		return
 	}
-	fmt.Println("Probe complete.")
+
+	targetAgent := ""
+	if len(args) == 1 {
+		targetAgent = strings.ToLower(args[0])
+	}
+
+	snap, err := api.GetSnapshot(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error fetching snapshot: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("%-14s %-28s %-13s %s\n", "TOOL", "MODEL", "STATUS", "PING RESULT")
+	fmt.Println(strings.Repeat("─", 84))
+
+	tested := 0
+	for _, ag := range snap.Agents {
+		if !ag.Installed || ag.Status == core.StatusNotLoggedIn || len(ag.Models) == 0 {
+			continue
+		}
+		if targetAgent != "" && ag.AgentID != targetAgent {
+			continue
+		}
+		// Pick the primary model for this agent to keep the ping test very short.
+		primary := ag.Models[0]
+		pCtx, pCancel := context.WithTimeout(ctx, 22*time.Second)
+		updated, pErr := api.ProbeModel(pCtx, ag.AgentID, primary.ModelID)
+		pCancel()
+		tested++
+		if pErr != nil {
+			fmt.Printf("%-14s %-28s %s %s\n", ag.AgentName, truncateStr(primary.DisplayName, 27), padColoredStatus(core.StatusExhausted, 13), pErr.Error())
+			continue
+		}
+		note := "Ping OK"
+		st := primary.Status
+		for _, uag := range updated.Agents {
+			if uag.AgentID != ag.AgentID {
+				continue
+			}
+			for _, um := range uag.Models {
+				if um.ModelID == primary.ModelID {
+					st = um.Status
+					if um.ProbeNote != "" {
+						note = um.ProbeNote
+					}
+					break
+				}
+			}
+		}
+		fmt.Printf("%-14s %-28s %s %s\n", ag.AgentName, truncateStr(primary.DisplayName, 27), padColoredStatus(st, 13), note)
+	}
+	if tested == 0 {
+		fmt.Println("No logged-in tools matched for ping test.")
+	}
 }
 
 func runLogin(args []string) {
@@ -500,6 +615,7 @@ func runMenuBarCmd(args []string) {
 		}
 
 	case "start":
+		ensurePingConsentOrExit()
 		_ = server.EnsureDaemonRunning(apiBaseURL())
 		if _, err := os.Stat(filepath.Join(appBundle, "Contents", "MacOS", "AIQMenuBar")); err != nil {
 			cmd := exec.Command("bash", buildScript)
@@ -545,6 +661,10 @@ func runDaemonCmd(args []string) {
 
 	switch sub {
 	case "run":
+		if !core.HasPingConsent() {
+			fmt.Fprintln(os.Stderr, "aiq daemon: ping test consent has not been granted; refusing to run.")
+			os.Exit(1)
+		}
 		fs := flag.NewFlagSet("daemon run", flag.ExitOnError)
 		addr := fs.String("addr", "127.0.0.1:7420", "HTTP/SSE listen address")
 		interval := fs.Duration("interval", 5*time.Minute, "Live quota polling interval")
@@ -585,6 +705,7 @@ func runDaemonCmd(args []string) {
 		}
 
 	case "install":
+		ensurePingConsentOrExit()
 		fs := flag.NewFlagSet("daemon install", flag.ExitOnError)
 		interval := fs.String("interval", "5m", "Live quota polling interval")
 		remote := fs.Bool("remote", false, "Enable --remote LAN/Mobile mode")

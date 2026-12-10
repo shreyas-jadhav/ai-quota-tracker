@@ -14,6 +14,7 @@ const (
 // QuotaWindow represents a single metering window (e.g., 5h rolling or weekly).
 type QuotaWindow struct {
 	Label        string     `json:"label"`
+	WindowSec    int64      `json:"window_sec,omitempty"` // length of the metering window (18000 = 5h, 604800 = weekly)
 	RemainingPct *float64   `json:"remaining_pct,omitempty"`
 	ResetsAt     *time.Time `json:"resets_at,omitempty"`
 	ResetsInText string     `json:"resets_in_text,omitempty"`
